@@ -168,6 +168,7 @@ function copyUrl(){
 // Video di-hosting langsung di repo GitHub (magnetfxdm/tv-player),
 // supaya banyak TV bisa narik file yang sama secara bersamaan
 // tanpa saling rebutan koneksi/bandwidth, dan tanpa limit ukuran file.
+// Nama file di repo harus SAMA PERSIS (huruf besar/kecil, tanpa spasi).
 const DEFAULT_VIDEO = "https://magnetfxdm.github.io/tv-player/BestNMI.mp4";
 
 (function boot(){
@@ -206,8 +207,9 @@ const DEFAULT_VIDEO = "https://magnetfxdm.github.io/tv-player/BestNMI.mp4";
     frame.play().catch(()=>{});
   }
 
-  frame.addEventListener('error', hardReload);
-  frame.addEventListener('stalled', hardReload);
+  // Kalau error, tunggu 5 detik dulu baru coba lagi
+  // (supaya tidak membanjiri server dengan request tanpa jeda)
+  frame.addEventListener('error', function(){ setTimeout(hardReload, 5000); });
   frame.addEventListener('ended', ()=>{ frame.currentTime = 0; frame.play().catch(hardReload); });
 
   setInterval(()=>{
