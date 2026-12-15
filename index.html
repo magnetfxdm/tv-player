@@ -172,6 +172,7 @@ function copyUrl(){
 // ===== Boot: cek apakah ini mode player atau setup =====
 // Konten di-hosting langsung di repo GitHub (magnetfxdm/tv-player).
 // Bisa gambar (.png/.jpg/.webp/.gif) atau video (.mp4) -- dideteksi otomatis dari ekstensi.
+// Nama file di repo harus SAMA PERSIS (huruf besar/kecil, tanpa spasi).
 const DEFAULT_MEDIA = "https://magnetfxdm.github.io/tv-player/BestNMI.mp4";
 
 (function boot(){
@@ -215,31 +216,61 @@ const DEFAULT_MEDIA = "https://magnetfxdm.github.io/tv-player/BestNMI.mp4";
 
   // ---------- MODE VIDEO ----------
   frame.loop = true;
+  frame.preload = 'auto';
 
-  // Auto-recovery kalau video macet/error/blank
-  const WATCHDOG_MS = 8000;
-  let lastTime = -1;
-  let stuckSince = null;
-
-  function hardReload(){
-    const cacheBust = src + (src.includes('?') ? '&' : '?') + '_r=' + Date.now();
-    frame.src = cacheBust;
-    frame.load();
-    frame.play().catch(()=>{});
+  // Overlay debug: buka alamat TV dengan tambahan ?debug=1
+  let dbg = null;
+  if(params.has('debug')){
+    dbg = document.createElement('div');
+    dbg.style.cssText = 'position:absolute;top:10px;left:10px;z-index:9;padding:8px 10px;background:rgba(0,0,0,.75);color:#0f0;font:16px monospace;white-space:pre';
+    player.appendChild(dbg);
+  }
+  function showDbg(){
+    if(!dbg) return;
+    const err = frame.error ? ('err=' + frame.error.code) : 'err=-';
+    dbg.textContent = 'ready=' + frame.readyState + '  net=' + frame.networkState + '  ' + err +
+      '\nt=' + frame.currentTime.toFixed(1) + '  paused=' + frame.paused + '  reload=' + reloads;
   }
 
-  frame.addEventListener('error', hardReload);
-  frame.addEventListener('stalled', hardReload);
-  frame.addEventListener('ended', ()=>{ frame.currentTime = 0; frame.play().catch(hardReload); });
+  let reloads = 0;
+  function hardReload(){
+    reloads++;
+    frame.src = src + (src.includes('?') ? '&' : '?') + '_r=' + Date.now();
+    frame.load();
+    frame.play().catch(function(){});
+  }
 
-  setInterval(()=>{
+  frame.addEventListener('error', function(){ setTimeout(hardReload, 3000); });
+  frame.addEventListener('ended', function(){
+    frame.currentTime = 0;
+    frame.play().catch(function(){});
+  });
+
+  // Watchdog: hanya bertindak kalau video SUDAH siap tapi berhenti,
+  // atau kalau loading kelamaan (>60 detik). Download lambat tidak di-reload.
+  let lastTime = -1;
+  let stuckSince = null;
+  let loadingSince = Date.now();
+
+  setInterval(function(){
+    showDbg();
+
+    if(frame.readyState < 3){
+      if(Date.now() - loadingSince > 60000){
+        loadingSince = Date.now();
+        hardReload();
+      }
+      return;
+    }
+    loadingSince = Date.now();
+
     if(frame.paused){
-      frame.play().catch(()=>{});
+      frame.play().catch(function(){});
       return;
     }
     if(frame.currentTime === lastTime){
       if(stuckSince === null) stuckSince = Date.now();
-      else if(Date.now() - stuckSince > WATCHDOG_MS) {
+      else if(Date.now() - stuckSince > 8000){
         stuckSince = null;
         hardReload();
       }
@@ -250,7 +281,7 @@ const DEFAULT_MEDIA = "https://magnetfxdm.github.io/tv-player/BestNMI.mp4";
   }, 2000);
 
   frame.src = src;
-  frame.play().catch(()=>{});
+  frame.play().catch(function(){});
 })();
 </script>
 </body>
